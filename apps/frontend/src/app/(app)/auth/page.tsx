@@ -1,4 +1,5 @@
 import { internalFetch } from '@gitroom/helpers/utils/internal.fetch';
+import { cookies } from 'next/headers';
 export const dynamic = 'force-dynamic';
 import { Register } from '@gitroom/frontend/components/auth/register';
 import { Metadata } from 'next';
@@ -13,8 +14,17 @@ export const metadata: Metadata = {
 export default async function Auth(params: {searchParams: Promise<{provider: string}>}) {
   const t = await getT();
   if (process.env.DISABLE_REGISTRATION === 'true') {
+    // Invite links store the invite in the "org" cookie. The backend decides
+    // if the invite lets this visitor register.
+    const invite = (await cookies()).get('org')?.value;
     const canRegister = (
-      await (await internalFetch('/auth/can-register')).json()
+      await (
+        await internalFetch(
+          `/auth/can-register${
+            invite ? `?org=${encodeURIComponent(invite)}` : ''
+          }`
+        )
+      ).json()
     ).register;
     if (!canRegister && !(await params?.searchParams)?.provider) {
       return (

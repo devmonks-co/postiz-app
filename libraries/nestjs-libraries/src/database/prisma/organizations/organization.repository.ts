@@ -404,19 +404,26 @@ export class OrganizationRepository {
     });
   }
 
+  async isInviteUsed(id: string) {
+    const used = await this._user.model.user.findFirst({
+      where: {
+        inviteId: id,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    return !!used;
+  }
+
   async addUserToOrg(
     userId: string,
     id: string,
     orgId: string,
     role: 'USER' | 'ADMIN'
   ) {
-    const checkIfInviteExists = await this._user.model.user.findFirst({
-      where: {
-        inviteId: id,
-      },
-    });
-
-    if (checkIfInviteExists) {
+    if (await this.isInviteUsed(id)) {
       return false;
     }
 
