@@ -90,7 +90,9 @@ export async function proxy(request: NextRequest) {
 
   if (
     nextUrl.pathname.startsWith('/auth/register') &&
-    process.env.DISABLE_REGISTRATION === 'true'
+    process.env.DISABLE_REGISTRATION === 'true' &&
+    // an invited visitor holds the invite in this cookie, the backend checks it
+    !request.cookies.has('org')
   ) {
     return NextResponse.redirect(new URL('/auth/login', nextUrl.href));
   }

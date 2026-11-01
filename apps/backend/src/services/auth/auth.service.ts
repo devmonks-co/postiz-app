@@ -16,6 +16,13 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 
+type Invite = {
+  orgId: string;
+  role: 'USER' | 'ADMIN';
+  id: string;
+  email?: string;
+};
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -26,7 +33,7 @@ export class AuthService {
     private _attributionService: AttributionService,
     private _trackService: TrackService
   ) {}
-  async canRegister(provider: string) {
+  private async isRegistrationOpen(provider: string) {
     if (
       process.env.DISABLE_REGISTRATION !== 'true' ||
       provider === Provider.GENERIC
@@ -37,12 +44,29 @@ export class AuthService {
     return (await this._organizationService.getCount()) === 0;
   }
 
+  // The invite was already verified by getOrgFromCookie (signature, expiry).
+  // Here we only check that nobody joined with it yet.
+  private async isInviteUsable(invite?: boolean | Invite) {
+    if (!invite || typeof invite === 'boolean') {
+      return false;
+    }
+
+    return !(await this._organizationService.isInviteUsed(invite.id));
+  }
+
+  async canRegister(provider: string, invite?: boolean | Invite) {
+    return (
+      (await this.isRegistrationOpen(provider)) ||
+      (await this.isInviteUsable(invite))
+    );
+  }
+
   async routeAuth(
     provider: Provider,
     body: CreateOrgUserDto | LoginUserDto,
     ip: string,
     userAgent: string,
-    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string },
+    addToOrg?: boolean | Invite,
     pixel?: ReturnType<TrackService['identify']>
   ) {
     if (provider === Provider.LOCAL) {
@@ -58,8 +82,18 @@ export class AuthService {
           throw new Error('Email already exists');
         }
 
-        if (!(await this.canRegister(provider))) {
-          throw new Error('Registration is disabled');
+        if (!(await this.isRegistrationOpen(provider))) {
+          // Registration is closed: only the invited email may sign up,
+          // with an invite nobody used yet.
+          const invite =
+            addToOrg && typeof addToOrg !== 'boolean' ? addToOrg : undefined;
+          if (
+            !invite ||
+            invite.email?.toLowerCase() !== body.email ||
+            !(await this.isInviteUsable(invite))
+          ) {
+            throw new Error('Registration is disabled');
+          }
         }
 
         const create = await this._organizationService.createOrgAndUser(

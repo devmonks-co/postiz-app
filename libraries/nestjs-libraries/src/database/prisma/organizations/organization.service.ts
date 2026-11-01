@@ -34,6 +34,10 @@ export class OrganizationService {
     return this._organizationRepository.getCount();
   }
 
+  isInviteUsed(id: string) {
+    return this._organizationRepository.isInviteUsed(id);
+  }
+
   async createMaxUser(id: string, name: string, saasName: string, email: string) {
     return this._organizationRepository.createMaxUser(id, name, saasName, email);
   }
