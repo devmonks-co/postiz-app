@@ -1,0 +1,42 @@
+---
+name: "Build invite-fix image (devmonks-co)"
+
+# Deployment build only. Not part of the upstream PR.
+# The org blocks public packages, so the image is exported as an artifact
+# and loaded on the server with `docker load` (no registry needed).
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - deploy/v2.26.4-invitefix
+
+env:
+  TAG: v2.26.4-invitefix
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build (linux/amd64) to a tarball
+        run: |
+          docker buildx build --platform linux/amd64 \
+            -f Dockerfile.dev \
+            -t "postiz-app:$TAG" \
+            --build-arg NEXT_PUBLIC_VERSION="$TAG" \
+            --pull --provenance=false --sbom=false \
+            --output "type=docker,dest=postiz-app.tar" .
+          gzip -1 postiz-app.tar
+          ls -lh postiz-app.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postiz-app-${{ env.TAG }}
+          path: postiz-app.tar.gz
+          compression-level: 0
+          retention-days: 3
